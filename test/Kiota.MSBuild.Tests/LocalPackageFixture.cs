@@ -26,8 +26,18 @@ public sealed class LocalPackageFixture : IDisposable
         Directory.CreateDirectory(FeedPath);
 
         var packageProject = Path.Combine(RepoRoot, "Kiota.MSBuild", "Kiota.MSBuild.csproj");
+
+        // Redirect the package project's intermediate output into our throwaway directory.
+        // The pack restores into PackagesPath (which is deleted on Dispose); writing the
+        // project's obj/ alongside the source tree would leave a project.assets.json pointing
+        // at that deleted folder, breaking any later `dotnet pack --no-restore` of the project
+        // (e.g. the publish workflow). Forward slashes + trailing slash avoid the Windows
+        // "backslash escapes the closing quote" pitfall in the command line.
+        var intermediate = Path.Combine(_root, "pkgobj").Replace('\\', '/') + "/";
+
         var (exit, output) = ProcessRunner.Run(RepoRoot, "dotnet",
-            $"pack \"{packageProject}\" -c Release -o \"{FeedPath}\" -p:PackageVersion={Version}", PackagesPath);
+            $"pack \"{packageProject}\" -c Release -o \"{FeedPath}\" -p:PackageVersion={Version} -p:BaseIntermediateOutputPath=\"{intermediate}\"",
+            PackagesPath);
 
         if (exit != 0)
             throw new InvalidOperationException($"Packing Kiota.MSBuild failed (exit {exit}):\n{output}");

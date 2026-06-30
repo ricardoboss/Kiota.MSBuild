@@ -31,7 +31,7 @@ jobs:
       - name: Test
         run: dotnet test --no-restore -c Release
       - name: Pack
-        run: dotnet pack Kiota.MSBuild/Kiota.MSBuild.csproj --no-restore -c Release -o publish -p:Version=${{ steps.version.outputs.version }}
+        run: dotnet pack Kiota.MSBuild/Kiota.MSBuild.csproj -c Release -o publish -p:Version=${{ steps.version.outputs.version }}
       # Exchange the GitHub OIDC token for a short-lived NuGet.org API key (valid 1h),
       # requested immediately before the push so it cannot expire in between.
       - name: NuGet login (Trusted Publishing)
