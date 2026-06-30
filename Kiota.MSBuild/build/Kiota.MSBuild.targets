@@ -1,0 +1,96 @@
+<Project>
+    <!--
+        Default for the implicit update. A remote spec (a URL) would mean a network
+        fetch on every build, so it is opt-in there; a local spec file is cheap to
+        diff against the lock, so it is on by default. Either way the consumer can set
+        UpdateClientOnBuild explicitly to override. Evaluated here (not in the .props)
+        because SpecFile is only set by the time this .targets file is imported.
+    -->
+    <PropertyGroup>
+        <UpdateClientOnBuild Condition="'$(UpdateClientOnBuild)' == '' and $(SpecFile.Contains('://'))">false</UpdateClientOnBuild>
+        <UpdateClientOnBuild Condition="'$(UpdateClientOnBuild)' == ''">true</UpdateClientOnBuild>
+    </PropertyGroup>
+
+    <!--
+        Restores the kiota local tool. If the consuming project has no local tool
+        manifest, the one shipped with this package (pinning a known-good kiota
+        version) is copied into the project's .config folder first.
+    -->
+    <Target Name="RestoreKiotaTool">
+        <MakeDir Condition="!Exists('$(KiotaToolManifest)')"
+                 Directories="$([System.IO.Path]::GetDirectoryName('$(KiotaToolManifest)'))" />
+        <Copy Condition="!Exists('$(KiotaToolManifest)')"
+              SourceFiles="$(MSBuildThisFileDirectory)dotnet-tools.json"
+              DestinationFiles="$(KiotaToolManifest)" />
+        <Exec Command="dotnet tool restore" WorkingDirectory="$(MSBuildProjectDirectory)" />
+    </Target>
+
+    <!-- Initial generation: only runs when no client exists yet. -->
+    <Target Name="GenerateClient" DependsOnTargets="RestoreKiotaTool"
+            Condition="!Exists('$(GeneratedClientLockFile)') and '$(SpecFile)' != ''">
+        <Exec
+            Command="dotnet kiota generate --output $(GeneratedClientDirectory) --openapi $(SpecFile) --language $(KiotaLanguage) --namespace-name $(GeneratedClientNamespace) --class-name $(GeneratedClientClassName) $(KiotaExtraGenerateArgs) --serializer $(KiotaSerializer) --deserializer $(KiotaDeserializer) --structured-mime-types $(KiotaStructuredMimeTypes)"
+            WorkingDirectory="$(MSBuildProjectDirectory)" EnvironmentVariables="$(KiotaEnv)" />
+    </Target>
+
+    <!--
+        Update: re-reads the spec recorded in kiota-lock.json and refreshes the
+        client. Distinct from regeneration - it follows the cached description and
+        only changes output when the spec changed. Callable explicitly; also run
+        implicitly on build (see _KiotaUpdateOnBuild).
+    -->
+    <Target Name="UpdateClient" DependsOnTargets="RestoreKiotaTool">
+        <Warning Condition="!Exists('$(GeneratedClientLockFile)')" Code="KIOTA002"
+                 Text="Kiota.MSBuild: no generated client found at '$(GeneratedClientLockFile)'. Run GenerateClient first." />
+        <Exec Condition="Exists('$(GeneratedClientLockFile)')"
+              Command="dotnet kiota update --output $(GeneratedClientDirectory) --clean-output"
+              WorkingDirectory="$(MSBuildProjectDirectory)" EnvironmentVariables="$(KiotaEnv)" />
+    </Target>
+
+    <Target Name="CleanClient">
+        <RemoveDir Directories="$(GeneratedClientDirectory)" />
+    </Target>
+
+    <!-- Explicit, full wipe + generate. Distinct from the implicit update. -->
+    <Target Name="RegenerateClient" DependsOnTargets="CleanClient;GenerateClient" />
+
+    <!-- Warn (don't fail) when generation is enabled but there's nothing to generate from. -->
+    <Target Name="_KiotaWarnMissingSpec"
+            BeforeTargets="EnsureGeneratedClient"
+            Condition="'$(GenerateClientOnBuild)' == 'true' and '$(SpecFile)' == '' and !Exists('$(GeneratedClientLockFile)')">
+        <Warning Code="KIOTA001"
+                 Text="Kiota.MSBuild: 'SpecFile' is not set and no generated client exists. Set &lt;SpecFile&gt; to enable client generation, or set &lt;GenerateClientOnBuild&gt;false&lt;/GenerateClientOnBuild&gt; to silence this." />
+    </Target>
+
+    <!--
+        Implicit update on build: when a client already exists and the spec has
+        changed, refresh it automatically. Incremental via Inputs/Outputs - for a
+        local spec file this only runs when the file is newer than the lock, so
+        unchanged builds stay cheap. For a remote spec (a URL, which is not a file
+        on disk) the target is always considered out of date and re-checks on each
+        build, which is the only way to notice a remote change.
+    -->
+    <Target Name="_KiotaUpdateOnBuild"
+            BeforeTargets="EnsureGeneratedClient"
+            DependsOnTargets="RestoreKiotaTool"
+            Condition="'$(UpdateClientOnBuild)' == 'true' and '$(SpecFile)' != '' and Exists('$(GeneratedClientLockFile)')"
+            Inputs="$(SpecFile)"
+            Outputs="$(GeneratedClientLockFile)">
+        <Exec Command="dotnet kiota update --output $(GeneratedClientDirectory) --clean-output"
+              WorkingDirectory="$(MSBuildProjectDirectory)" EnvironmentVariables="$(KiotaEnv)" />
+    </Target>
+
+    <!--
+        Generate-if-absent before compile, then add the (possibly just refreshed)
+        generated sources to the compilation. The Exclude avoids double-including
+        files the SDK's default glob already picked up on a prior build.
+    -->
+    <Target Name="EnsureGeneratedClient"
+            BeforeTargets="BeforeCompile;CoreCompile"
+            DependsOnTargets="GenerateClient"
+            Condition="'$(GenerateClientOnBuild)' == 'true' and '$(SpecFile)' != ''">
+        <ItemGroup>
+            <Compile Include="$(GeneratedClientDirectory)**\*.cs" Exclude="@(Compile)" />
+        </ItemGroup>
+    </Target>
+</Project>

@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/.github/" />
+  <Folder Name="/.github/workflows/">
+    <File Path=".github/workflows/dotnet.yml" />
+    <File Path=".github/workflows/publish.yml" />
+  </Folder>
+  <Project Path="Kiota.MSBuild/Kiota.MSBuild.csproj" />
+  <Project Path="test/Kiota.MSBuild.Tests/Kiota.MSBuild.Tests.csproj" />
+</Solution>
