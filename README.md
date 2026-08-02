@@ -64,14 +64,21 @@ These are three distinct actions:
 | `KiotaStructuredMimeTypes` | `application/json` | kiota `--structured-mime-types`. |
 | `KiotaSerializer` / `KiotaDeserializer` | JSON factories | Serialization factories. |
 | `KiotaExtraGenerateArgs` | `--exclude-backward-compatible` | Extra args passed to `kiota generate`. |
-| `KiotaToolManifest` | `$(MSBuildProjectDirectory)\.config\dotnet-tools.json` | Local tool manifest. |
+| `KiotaToolManifest` | nearest `.config/dotnet-tools.json` at or above the project | Local tool manifest. Set it to pin an explicit path. |
 
 ## The kiota tool
 
-The targets invoke kiota via a **local tool manifest**. If your project has no
-`.config/dotnet-tools.json`, this package copies in a default manifest (pinning a known-good kiota
-version) and runs `dotnet tool restore` for you. If you already have a manifest, add kiota to it
-yourself (`dotnet tool install microsoft.openapi.kiota`) so the version stays under your control.
+The targets invoke kiota via a **local tool manifest**, resolved the same way `dotnet tool restore`
+resolves one: the nearest `.config/dotnet-tools.json` at or above the project. So a repository that
+keeps a single manifest at its root keeps working — the package will not add a second one inside the
+project that shadows it.
+
+Only when there is no manifest anywhere above the project does this package copy in a default one
+(pinning a known-good kiota version) and run `dotnet tool restore` for you; it says so in the build
+log when it does.
+
+If a manifest is found but does not list kiota, the build warns with `KIOTA004` — add it yourself
+(`dotnet tool install microsoft.openapi.kiota`) so the version stays under your control.
 
 ## Releasing
 

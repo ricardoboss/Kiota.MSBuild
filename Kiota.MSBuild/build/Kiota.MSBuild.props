@@ -12,8 +12,11 @@
     <KiotaDeserializer Condition="'$(KiotaDeserializer)'==''">Microsoft.Kiota.Serialization.Json.JsonParseNodeFactory</KiotaDeserializer>
     <KiotaExtraGenerateArgs Condition="'$(KiotaExtraGenerateArgs)'==''">--exclude-backward-compatible</KiotaExtraGenerateArgs>
 
-    <!-- Local tool manifest the kiota tool is restored from (bootstrapped if absent) -->
-    <KiotaToolManifest Condition="'$(KiotaToolManifest)'==''">$(MSBuildProjectDirectory)\.config\dotnet-tools.json</KiotaToolManifest>
+    <!--
+        KiotaToolManifest (the local tool manifest kiota is restored from) is resolved in
+        Kiota.MSBuild.targets, not here: left unset it is searched for at and above the project,
+        the way `dotnet tool restore` itself resolves one. Set it to pin an explicit path.
+    -->
 
     <!-- generate the client during build when it does not exist yet -->
     <GenerateClientOnBuild Condition="'$(GenerateClientOnBuild)'==''">true</GenerateClientOnBuild>

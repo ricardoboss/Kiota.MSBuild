@@ -21,16 +21,69 @@
     </PropertyGroup>
 
     <!--
-        Restores the kiota local tool. If the consuming project has no local tool
-        manifest, the one shipped with this package (pinning a known-good kiota
-        version) is copied into the project's .config folder first.
+        Finds the dotnet tool manifest the same way `dotnet tool restore` resolves one: the
+        nearest .config/dotnet-tools.json at or above the project directory.
+
+        [MSBuild]::GetPathOfFileAbove cannot do this - it rejects a parameter containing a
+        directory, and the manifest always lives inside a .config folder.
+    -->
+    <UsingTask TaskName="FindKiotaToolManifest" TaskFactory="RoslynCodeTaskFactory"
+               AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <StartDirectory ParameterType="System.String" Required="true" />
+            <ManifestPath ParameterType="System.String" Output="true" />
+            <HasKiota ParameterType="System.Boolean" Output="true" />
+        </ParameterGroup>
+        <Task>
+            <Code Type="Fragment" Language="cs"><![CDATA[
+                var dir = new System.IO.DirectoryInfo(StartDirectory);
+                while (dir != null)
+                {
+                    var candidate = System.IO.Path.Combine(dir.FullName, ".config", "dotnet-tools.json");
+                    if (System.IO.File.Exists(candidate))
+                    {
+                        ManifestPath = candidate;
+                        HasKiota = System.IO.File.ReadAllText(candidate)
+                            .IndexOf("microsoft.openapi.kiota", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                        break;
+                    }
+
+                    dir = dir.Parent;
+                }
+            ]]></Code>
+        </Task>
+    </UsingTask>
+
+    <!--
+        Restores the kiota local tool. A manifest is only bootstrapped when there is genuinely
+        none to use: checking just the project folder would create a second manifest in a
+        repository that already has one further up, which then shadows it and silently pins a
+        different kiota version than the rest of the repository uses.
     -->
     <Target Name="RestoreKiotaTool">
-        <MakeDir Condition="!Exists('$(KiotaToolManifest)')"
+        <FindKiotaToolManifest Condition="'$(KiotaToolManifest)' == ''" StartDirectory="$(MSBuildProjectDirectory)">
+            <Output TaskParameter="ManifestPath" PropertyName="KiotaToolManifest" />
+            <Output TaskParameter="HasKiota" PropertyName="_KiotaManifestHasKiota" />
+        </FindKiotaToolManifest>
+
+        <PropertyGroup>
+            <KiotaToolManifest Condition="'$(KiotaToolManifest)' == ''">$(MSBuildProjectDirectory)\.config\dotnet-tools.json</KiotaToolManifest>
+            <_KiotaBootstrapManifest Condition="!Exists('$(KiotaToolManifest)')">true</_KiotaBootstrapManifest>
+        </PropertyGroup>
+
+        <Message Condition="'$(_KiotaBootstrapManifest)' == 'true'" Importance="high"
+                 Text="Kiota.MSBuild: no dotnet tool manifest found at or above '$(MSBuildProjectDirectory)'; creating '$(KiotaToolManifest)'." />
+        <MakeDir Condition="'$(_KiotaBootstrapManifest)' == 'true'"
                  Directories="$([System.IO.Path]::GetDirectoryName('$(KiotaToolManifest)'))" />
-        <Copy Condition="!Exists('$(KiotaToolManifest)')"
+        <Copy Condition="'$(_KiotaBootstrapManifest)' == 'true'"
               SourceFiles="$(MSBuildThisFileDirectory)dotnet-tools.json"
               DestinationFiles="$(KiotaToolManifest)" />
+
+        <!-- An existing manifest is the consumer's to maintain, so say what is missing from it. -->
+        <Warning Condition="'$(_KiotaBootstrapManifest)' != 'true' and '$(_KiotaManifestHasKiota)' == 'false'"
+                 Code="KIOTA004"
+                 Text="Kiota.MSBuild: '$(KiotaToolManifest)' does not list microsoft.openapi.kiota. Run: dotnet tool install microsoft.openapi.kiota" />
+
         <Exec Command="dotnet tool restore" WorkingDirectory="$(MSBuildProjectDirectory)" />
     </Target>
 
