@@ -13,7 +13,9 @@ public class GenerateClientTests(LocalPackageFixture pkg, ITestOutputHelper outp
     [Fact]
     public void Build_GeneratesAndCompilesClient()
     {
-        var consumer = ConsumerProject.Create(pkg, Specs.PetsOnly);
+        // Pins the manifest to the project so the bootstrap assertion below cannot be swayed by a
+        // manifest that happens to exist above the temp directory on the machine running the tests.
+        var consumer = ConsumerProject.Create(pkg, Specs.PetsOnly, pinToolManifest: true);
 
         // References the generated type, so the build only succeeds if generation ran
         // and the generated sources were added to the compilation.

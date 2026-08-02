@@ -22,8 +22,14 @@ internal sealed class ConsumerProject
     /// Directory to create the project under. Defaults to a fresh temp directory; pass one to
     /// control what lies <em>above</em> the project (e.g. an ancestor tool manifest).
     /// </param>
+    /// <param name="pinToolManifest">
+    /// Pins <c>KiotaToolManifest</c> to the project's own <c>.config</c> folder. The manifest is
+    /// otherwise searched for at and above the project, which would make any assertion about
+    /// bootstrapping depend on whether the machine happens to have a manifest somewhere above the
+    /// temp directory. Pass <see langword="false"/> to exercise that search.
+    /// </param>
     public static ConsumerProject Create(LocalPackageFixture pkg, string specYaml,
-        bool specifyNamespace = true, string? root = null)
+        bool specifyNamespace = true, string? root = null, bool pinToolManifest = false)
     {
         var dir = root is null
             ? Path.Combine(Path.GetTempPath(), "kiota-msbuild-tests", Guid.NewGuid().ToString("N"))
@@ -34,6 +40,10 @@ internal sealed class ConsumerProject
         var namespaceProperty = specifyNamespace
             ? "<GeneratedClientNamespace>Consumer.Generated</GeneratedClientNamespace>"
             : "<!-- deliberately unset: exercises the package default -->";
+
+        var toolManifestProperty = pinToolManifest
+            ? @"<KiotaToolManifest>$(MSBuildProjectDirectory)\.config\dotnet-tools.json</KiotaToolManifest>"
+            : "<!-- deliberately unset: exercises the manifest search -->";
 
         File.WriteAllText(project.SpecPath, specYaml);
 
@@ -59,6 +69,7 @@ internal sealed class ConsumerProject
                 <SpecFile>petstore.yaml</SpecFile>
                 <GeneratedClientClassName>PetstoreClient</GeneratedClientClassName>
                 {namespaceProperty}
+                {toolManifestProperty}
               </PropertyGroup>
               <ItemGroup>
                 <PackageReference Include="Kiota.MSBuild" Version="{pkg.Version}" PrivateAssets="all" />
