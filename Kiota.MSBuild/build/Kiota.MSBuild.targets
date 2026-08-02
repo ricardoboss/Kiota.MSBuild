@@ -12,6 +12,15 @@
     </PropertyGroup>
 
     <!--
+        Default for the generated namespace. Evaluated here (not in the .props) because the
+        .NET SDK assigns RootNamespace after NuGet imports build/*.props - defaulting it there
+        expands to ".Generated" and kiota fails with an invalid namespace.
+    -->
+    <PropertyGroup>
+        <GeneratedClientNamespace Condition="'$(GeneratedClientNamespace)' == ''">$(RootNamespace).Generated</GeneratedClientNamespace>
+    </PropertyGroup>
+
+    <!--
         Restores the kiota local tool. If the consuming project has no local tool
         manifest, the one shipped with this package (pinning a known-good kiota
         version) is copied into the project's .config folder first.
@@ -28,6 +37,14 @@
     <!-- Initial generation: only runs when no client exists yet. -->
     <Target Name="GenerateClient" DependsOnTargets="RestoreKiotaTool"
             Condition="!Exists('$(GeneratedClientLockFile)') and '$(SpecFile)' != ''">
+        <!--
+            Catches an unusable namespace before kiota does, so the failure names the property
+            instead of surfacing as a bare non-zero exit code.
+        -->
+        <Error Condition="'$(GeneratedClientNamespace)' == '' or $(GeneratedClientNamespace.StartsWith('.'))"
+               Code="KIOTA003"
+               Text="Kiota.MSBuild: GeneratedClientNamespace resolved to '$(GeneratedClientNamespace)', which is not a valid namespace. Set &lt;GeneratedClientNamespace&gt; explicitly, or set &lt;RootNamespace&gt;." />
+
         <Exec
             Command="dotnet kiota generate --output $(GeneratedClientDirectory) --openapi $(SpecFile) --language $(KiotaLanguage) --namespace-name $(GeneratedClientNamespace) --class-name $(GeneratedClientClassName) $(KiotaExtraGenerateArgs) --serializer $(KiotaSerializer) --deserializer $(KiotaDeserializer) --structured-mime-types $(KiotaStructuredMimeTypes)"
             WorkingDirectory="$(MSBuildProjectDirectory)" EnvironmentVariables="$(KiotaEnv)" />

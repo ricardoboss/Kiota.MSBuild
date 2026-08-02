@@ -2,7 +2,6 @@
   <PropertyGroup>
     <GeneratedClientDirectory Condition="'$(GeneratedClientDirectory)'==''">$(MSBuildProjectDirectory)\Generated\</GeneratedClientDirectory>
     <GeneratedClientClassName Condition="'$(GeneratedClientClassName)'==''">ApiClient</GeneratedClientClassName>
-    <GeneratedClientNamespace Condition="'$(GeneratedClientNamespace)'==''">$(RootNamespace).Generated</GeneratedClientNamespace>
     <GeneratedClientLockFile Condition="'$(GeneratedClientLockFile)'==''">$(GeneratedClientDirectory)kiota-lock.json</GeneratedClientLockFile>
     <KiotaEnv Condition="'$(KiotaEnv)'==''">KIOTA_TUTORIAL_ENABLED=false;KIOTA_OFFLINE_ENABLED=true</KiotaEnv>
     <KiotaStructuredMimeTypes Condition="'$(KiotaStructuredMimeTypes)'==''">application/json</KiotaStructuredMimeTypes>
@@ -22,6 +21,10 @@
         UpdateClientOnBuild (implicitly refresh an existing client when the spec changed)
         is defaulted in Kiota.MSBuild.targets, not here: its default depends on whether
         SpecFile is local or remote, and SpecFile is not yet set when this .props is imported.
+
+        GeneratedClientNamespace is defaulted there for the same reason: the .NET SDK assigns
+        RootNamespace after NuGet imports this file, so a default set here would expand to
+        ".Generated" for every consumer that does not set it explicitly.
     -->
   </PropertyGroup>
 </Project>

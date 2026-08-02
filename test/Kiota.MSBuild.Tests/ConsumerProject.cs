@@ -14,11 +14,26 @@ internal sealed class ConsumerProject
 
     private ConsumerProject(string directory) => Directory = directory;
 
-    public static ConsumerProject Create(LocalPackageFixture pkg, string specYaml)
+    /// <param name="specifyNamespace">
+    /// When <see langword="false"/>, <c>GeneratedClientNamespace</c> is left out of the project so
+    /// the package's own default is exercised.
+    /// </param>
+    /// <param name="root">
+    /// Directory to create the project under. Defaults to a fresh temp directory; pass one to
+    /// control what lies <em>above</em> the project (e.g. an ancestor tool manifest).
+    /// </param>
+    public static ConsumerProject Create(LocalPackageFixture pkg, string specYaml,
+        bool specifyNamespace = true, string? root = null)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "kiota-msbuild-tests", Guid.NewGuid().ToString("N"));
+        var dir = root is null
+            ? Path.Combine(Path.GetTempPath(), "kiota-msbuild-tests", Guid.NewGuid().ToString("N"))
+            : Path.Combine(root, "consumer");
         System.IO.Directory.CreateDirectory(dir);
         var project = new ConsumerProject(dir);
+
+        var namespaceProperty = specifyNamespace
+            ? "<GeneratedClientNamespace>Consumer.Generated</GeneratedClientNamespace>"
+            : "<!-- deliberately unset: exercises the package default -->";
 
         File.WriteAllText(project.SpecPath, specYaml);
 
@@ -43,7 +58,7 @@ internal sealed class ConsumerProject
 
                 <SpecFile>petstore.yaml</SpecFile>
                 <GeneratedClientClassName>PetstoreClient</GeneratedClientClassName>
-                <GeneratedClientNamespace>Consumer.Generated</GeneratedClientNamespace>
+                {namespaceProperty}
               </PropertyGroup>
               <ItemGroup>
                 <PackageReference Include="Kiota.MSBuild" Version="{pkg.Version}" PrivateAssets="all" />
