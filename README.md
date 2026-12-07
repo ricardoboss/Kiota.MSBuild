@@ -60,6 +60,7 @@ These are three distinct actions:
 | `GeneratedClientNamespace` | `$(RootNamespace).Generated` | Generated namespace. |
 | `GenerateClientOnBuild` | `true` | Generate-if-absent during build. Set `false` to opt out. |
 | `UpdateClientOnBuild` | `true` for a local spec, `false` for a remote URL | Implicitly refresh an existing client when the spec changed. |
+| `RestoreKiotaToolOnBuild` | `true` | Run `dotnet tool restore` incrementally against `KiotaToolManifest` before generating or updating. Set `false` (e.g. `-p:RestoreKiotaToolOnBuild=false` in CI) when tools were already restored. |
 | `KiotaLanguage` | `CSharp` | kiota `--language`. |
 | `KiotaStructuredMimeTypes` | `application/json` | kiota `--structured-mime-types`. |
 | `KiotaSerializer` / `KiotaDeserializer` | JSON factories | Serialization factories. |
@@ -79,6 +80,11 @@ log when it does.
 
 If a manifest is found but does not list kiota, the build warns with `KIOTA004` — add it yourself
 (`dotnet tool install microsoft.openapi.kiota`) so the version stays under your control.
+
+`RestoreKiotaTool` tracks the resolved manifest with a stamp file in `$(IntermediateOutputPath)` so
+unchanged builds skip `dotnet tool restore`. In CI pipelines that already run `dotnet tool restore`
+once before building a multi-project solution, pass `-p:RestoreKiotaToolOnBuild=false` to skip the
+per-project restore completely.
 
 ## Releasing
 

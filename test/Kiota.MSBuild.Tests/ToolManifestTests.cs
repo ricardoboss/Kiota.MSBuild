@@ -98,6 +98,80 @@ public class ToolManifestTests(LocalPackageFixture pkg, ITestOutputHelper output
         }
     }
 
+    [Fact]
+    public void Build_SkipsToolRestore_WhenManifestIsUnchanged_AndRerunsWhenManifestChanges()
+    {
+        var consumer = ConsumerProject.Create(pkg, Specs.PetsOnly, pinToolManifest: true);
+
+        try
+        {
+            var (exit1, log1) = ProcessRunner.Run(consumer.Directory, "dotnet", "build -c Debug -v:normal", pkg.PackagesPath);
+            output.WriteLine(log1);
+            Assert.True(exit1 == 0, $"initial build failed (exit {exit1})");
+            Assert.Contains("dotnet tool restore", log1);
+
+            // Second build with an unchanged manifest skips RestoreKiotaTool via its stamp.
+            var (exit2, log2) = ProcessRunner.Run(consumer.Directory, "dotnet", "build -c Debug -v:normal", pkg.PackagesPath);
+            output.WriteLine(log2);
+            Assert.True(exit2 == 0, $"incremental build failed (exit {exit2})");
+            Assert.DoesNotContain("dotnet tool restore", log2);
+
+            // Touching the manifest invalidates the stamp and re-runs `dotnet tool restore`.
+            File.SetLastWriteTimeUtc(consumer.ToolManifest, DateTime.UtcNow.AddSeconds(2));
+            var (exit3, log3) = ProcessRunner.Run(consumer.Directory, "dotnet", "build -c Debug -v:normal", pkg.PackagesPath);
+            output.WriteLine(log3);
+            Assert.True(exit3 == 0, $"post-manifest-change build failed (exit {exit3})");
+            Assert.Contains("dotnet tool restore", log3);
+        }
+        finally
+        {
+            consumer.Delete();
+        }
+    }
+
+    [Fact]
+    public void Build_SkipsToolRestore_WhenRestoreKiotaToolOnBuildIsFalse()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "kiota-msbuild-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, ".config"));
+
+        File.WriteAllText(Path.Combine(root, ".config", "dotnet-tools.json"), """
+            {
+              "version": 1,
+              "isRoot": true,
+              "tools": {
+                "microsoft.openapi.kiota": {
+                  "version": "1.30.0",
+                  "commands": [ "kiota" ],
+                  "rollForward": false
+                }
+              }
+            }
+            """);
+
+        var consumer = ConsumerProject.Create(pkg, Specs.PetsOnly, root: root);
+
+        try
+        {
+            var (restoreExit, restoreLog) = ProcessRunner.Run(root, "dotnet", "tool restore", pkg.PackagesPath);
+            output.WriteLine(restoreLog);
+            Assert.True(restoreExit == 0, $"upfront tool restore failed (exit {restoreExit})");
+
+            var (exit, log) = ProcessRunner.Run(consumer.Directory, "dotnet",
+                "build -c Debug -v:normal -p:RestoreKiotaToolOnBuild=false", pkg.PackagesPath);
+            output.WriteLine(log);
+
+            Assert.True(exit == 0, $"consumer build failed (exit {exit})");
+            Assert.DoesNotContain("dotnet tool restore", log);
+            Assert.True(File.Exists(consumer.LockFile), "expected client generation to succeed when tools were already restored");
+        }
+        finally
+        {
+            consumer.Delete();
+            TryDelete(root);
+        }
+    }
+
     private static void TryDelete(string directory)
     {
         try

@@ -20,6 +20,8 @@
 
     <!-- generate the client during build when it does not exist yet -->
     <GenerateClientOnBuild Condition="'$(GenerateClientOnBuild)'==''">true</GenerateClientOnBuild>
+    <!-- restore the local kiota tool before generating/updating; set false when CI already ran `dotnet tool restore` -->
+    <RestoreKiotaToolOnBuild Condition="'$(RestoreKiotaToolOnBuild)'==''">true</RestoreKiotaToolOnBuild>
     <!--
         UpdateClientOnBuild (implicitly refresh an existing client when the spec changed)
         is defaulted in Kiota.MSBuild.targets, not here: its default depends on whether
