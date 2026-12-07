@@ -55,12 +55,13 @@
     </UsingTask>
 
     <!--
-        Restores the kiota local tool. A manifest is only bootstrapped when there is genuinely
-        none to use: checking just the project folder would create a second manifest in a
-        repository that already has one further up, which then shadows it and silently pins a
-        different kiota version than the rest of the repository uses.
+        Resolves the local tool manifest before RestoreKiotaTool evaluates its Inputs/Outputs.
+        A manifest is only bootstrapped when there is genuinely none to use: checking just the
+        project folder would create a second manifest in a repository that already has one
+        further up, which then shadows it and silently pins a different kiota version than the
+        rest of the repository uses.
     -->
-    <Target Name="RestoreKiotaTool">
+    <Target Name="_ResolveKiotaToolManifest" Condition="'$(RestoreKiotaToolOnBuild)' == 'true'">
         <FindKiotaToolManifest Condition="'$(KiotaToolManifest)' == ''" StartDirectory="$(MSBuildProjectDirectory)">
             <Output TaskParameter="ManifestPath" PropertyName="KiotaToolManifest" />
             <Output TaskParameter="HasKiota" PropertyName="_KiotaManifestHasKiota" />
@@ -69,6 +70,7 @@
         <PropertyGroup>
             <KiotaToolManifest Condition="'$(KiotaToolManifest)' == ''">$(MSBuildProjectDirectory)\.config\dotnet-tools.json</KiotaToolManifest>
             <_KiotaBootstrapManifest Condition="!Exists('$(KiotaToolManifest)')">true</_KiotaBootstrapManifest>
+            <_KiotaToolRestoreStamp>$(IntermediateOutputPath)kiota-tool-restore.stamp</_KiotaToolRestoreStamp>
         </PropertyGroup>
 
         <Message Condition="'$(_KiotaBootstrapManifest)' == 'true'" Importance="high"
@@ -83,8 +85,24 @@
         <Warning Condition="'$(_KiotaBootstrapManifest)' != 'true' and '$(_KiotaManifestHasKiota)' == 'false'"
                  Code="KIOTA004"
                  Text="Kiota.MSBuild: '$(KiotaToolManifest)' does not list microsoft.openapi.kiota. Run: dotnet tool install microsoft.openapi.kiota" />
+    </Target>
 
+    <!--
+        Restores the kiota local tool incrementally against the resolved manifest. Skipped when
+        the manifest has not changed since the last restore, or when RestoreKiotaToolOnBuild is
+        set to false (for example in CI after an explicit upfront `dotnet tool restore`).
+    -->
+    <Target Name="RestoreKiotaTool"
+            DependsOnTargets="_ResolveKiotaToolManifest"
+            Condition="'$(RestoreKiotaToolOnBuild)' == 'true'"
+            Inputs="$(KiotaToolManifest)"
+            Outputs="$(_KiotaToolRestoreStamp)">
         <Exec Command="dotnet tool restore" WorkingDirectory="$(MSBuildProjectDirectory)" />
+        <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_KiotaToolRestoreStamp)'))" />
+        <Touch Files="$(_KiotaToolRestoreStamp)" AlwaysCreate="true" />
+        <ItemGroup>
+            <FileWrites Include="$(_KiotaToolRestoreStamp)" />
+        </ItemGroup>
     </Target>
 
     <!-- Initial generation: only runs when no client exists yet. -->
