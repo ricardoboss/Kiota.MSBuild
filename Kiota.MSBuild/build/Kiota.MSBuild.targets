@@ -169,15 +169,26 @@
     </Target>
 
     <!--
-        Generate-if-absent before compile, then add the (possibly just refreshed)
-        generated sources to the compilation. The Exclude avoids double-including
-        files the SDK's default glob already picked up on a prior build.
+        The generated sources as they were before any target ran, which is also what the
+        SDK's default glob put into Compile.
+    -->
+    <ItemGroup>
+        <_KiotaKnownSource Include="$(GeneratedClientDirectory)**\*.cs" />
+    </ItemGroup>
+
+    <!--
+        Generate-if-absent before compile, then bring Compile in line with the (possibly
+        just refreshed) generated sources: files kiota deleted are taken out, all others
+        are added. The Exclude avoids double-including files the SDK's default glob
+        already picked up on a prior build.
     -->
     <Target Name="EnsureGeneratedClient"
             BeforeTargets="BeforeCompile;CoreCompile"
             DependsOnTargets="GenerateClient"
             Condition="'$(GenerateClientOnBuild)' == 'true' and '$(SpecFile)' != ''">
         <ItemGroup>
+            <_KiotaDeletedSource Include="@(_KiotaKnownSource)" Condition="!Exists('%(FullPath)')" />
+            <Compile Remove="@(_KiotaDeletedSource)" MatchOnMetadata="FullPath" />
             <Compile Include="$(GeneratedClientDirectory)**\*.cs" Exclude="@(Compile)" />
         </ItemGroup>
     </Target>
